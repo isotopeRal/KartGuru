@@ -1,0 +1,18 @@
+/* Ohne Internet fehlen schichten.css und ansicht.js der Website. Dann sorgen diese Regeln
+   für ein einfaches, lesbares Aussehen. Mit Internet werden sie überschrieben. */
+:root {
+  --grund: #ffffff; --tinte: #1b1b1b; --grau: #4a4e51; --linie: #c9cccd; --zeiger: #fdeccb;
+  --wegrot: #c9304a; --rottext: #b3243e; --spiegelblau: #14598c; --saeule: 28px; --rand: 32px;
+  --din: "DIN Alternate", Bahnschrift, "Arial Narrow", sans-serif; --text: "Segoe UI", system-ui, sans-serif;
+}
+:where(body) { margin: 0; background: var(--grund); color: var(--tinte); font: 400 17px/1.5 var(--text); }
+:where(h1, h2, h3) { margin: 0; font-family: var(--din); }
+:where(.kopf) { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 28px; padding: 14px 32px; }
+:where(.logos, .menue) { display: flex; align-items: center; gap: 0 20px; }
+:where(.kopf img) { display: none; }
+:where(.sprung) { position: absolute; left: -999px; }
+:where(.band-kopf) { height: 28px; }
+:where(.abschnitt) { display: grid; grid-template-columns: var(--saeule) minmax(0, 1fr); }
+:where(.fuss) { border-top: 2px solid var(--tinte); }
+:where(.fuss .inhalt) { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 32px; padding: 24px 32px; }
+:where(.fuss nav) { display: flex; flex-wrap: wrap; gap: 0 24px; }

@@ -1,0 +1,15 @@
+# Bleibt nur auf dem eigenen Rechner
+Input/
+Auswertungen/
+Fahrernamen.xlsx
+Kart-Datenbank.xlsx
+Kart-Vergleich.png
+Fahrer-Vergleich.png
+
+# Hilfsdateien von macOS, Excel, Python und PyCharm
+.DS_Store
+~$*
+__pycache__/
+.venv/
+venv/
+.idea/

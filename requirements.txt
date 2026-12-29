@@ -1,0 +1,9 @@
+matplotlib
+numpy
+opencv-python
+openpyxl
+pandas
+pillow
+pypdfium2
+seaborn
+ocrmac; sys_platform == "darwin"

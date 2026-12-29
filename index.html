@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KartGuru – Rennauswertung</title>
+<meta name="description" content="Welches Leihkart ist schnell, und wie lief das letzte Rennen? Auswertung aller Kartrennen seit 2023.">
+<link rel="icon" href="seite/helm.svg" type="image/svg+xml">
+<!-- Aussehen, das nur KartGuru betrifft, samt einfacher Ersatzfarben ohne Internet -->
+<link rel="stylesheet" href="seite/ersatz.css">
+<!-- Gemeinsames Design der Website (Repo isotopeRal/website, Ordner design/): Farben, Schriften, Tagschicht/Nachtschicht -->
+<script src="https://isotoperal.github.io/website/design/ansicht.js"></script>
+<link rel="stylesheet" href="https://isotoperal.github.io/website/design/schichten.css">
+<link rel="stylesheet" href="seite/kartguru.css">
+</head>
+<body>
+<a class="sprung" href="#inhalt">Zum Inhalt springen</a>
+<header class="kopf">
+  <div class="logos">
+    <a href="https://www.researchgate.net/profile/Ralf-Oeser" title="Ralf auf ResearchGate"><img src="https://isotoperal.github.io/website/design/bilder/logo-ralf.webp" alt="Ralf auf ResearchGate" width="200" height="200"></a>
+    <a href="https://www.etsy.com/de/shop/4Laliszeiten" title="4Laliszeiten auf Etsy"><img src="https://isotoperal.github.io/website/design/bilder/logo-lali.webp" alt="4Laliszeiten auf Etsy" width="200" height="200"></a>
+    <a href="https://isotoperal.github.io/MinGuru/" title="MinGuru"><img class="logo-minguru" src="https://isotoperal.github.io/website/design/bilder/logo-turmalin.webp" alt="MinGuru" width="260" height="165"></a>
+    <a class="helm" href="./" aria-current="page" title="KartGuru"><svg viewBox="0 0 42 36" role="img" aria-label="KartGuru"><path class="schale" d="M4 26C2 12 11 3 23 3c10 0 16 7 16 15v9c0 3-2 5-5 5H12c-5 0-7-2-8-6z"/><path class="visier" d="M19 13h19c1 3 1 6 1 9H23c-4 0-6-3-4-9z"/><path class="streif" d="M23 16h13"/></svg></a>
+    <a class="name" href="https://isotoperal.github.io/website/">Dr. Ralf A. Moskwa</a>
+  </div>
+  <nav class="menue" aria-label="Hauptmenü">
+    <a href="https://isotoperal.github.io/website/aboutMe.html"><i class="boden"></i>Über mich</a>
+    <a href="https://isotoperal.github.io/website/geotope/"><i class="sand"></i>Unterwegs</a>
+    <a href="https://isotoperal.github.io/website/LigniteLunedi.html"><i class="floez"></i>Lignite-Lunedi</a>
+    <a href="https://isotoperal.github.io/website/Publications.html"><i class="granit"></i>Forschung</a>
+  </nav>
+</header>
+<div class="asphalt band-kopf"></div>
+
+<div class="abschnitt">
+  <div class="asphalt randstein"></div>
+  <main id="inhalt" class="rahmen">
+    <h1>KartGuru</h1>
+    <p class="leise" id="ueberblick">Rennauswertung</p>
+    <noscript><p>Diese Seite braucht JavaScript, um die Rennen anzuzeigen.</p></noscript>
+
+    <section aria-labelledby="t-karts">
+      <h2 id="t-karts">Welches Kart ist schnell?</h2>
+      <p class="leise">Sekunden je Runde gegenüber dem Durchschnittskart. Das Können der Fahrer ist herausgerechnet.</p>
+      <div class="kartteil">
+        <div class="kartfeld">
+          <div class="saeulen" id="saeulen"></div>
+          <div class="achse"><span>← schneller</span><span>langsamer →</span></div>
+          <div class="legende">
+            <span><i data-u="schnell"></i>schnell</span><span><i data-u="eher schnell"></i>eher schnell</span><span><i data-u="unklar"></i>noch unklar</span><span><i data-u="eher langsam"></i>eher langsam</span><span><i data-u="langsam"></i>langsam</span>
+          </div>
+        </div>
+        <aside class="kartinfo" id="kartinfo" aria-live="polite"></aside>
+      </div>
+    </section>
+
+    <section aria-labelledby="t-rennen">
+      <div class="rennkopf">
+        <div>
+          <p class="marke" id="marke"></p>
+          <h2 id="t-rennen">Rennen</h2>
+        </div>
+        <div class="wahl">
+          <button type="button" class="pfeil" id="aelter" aria-label="Älteres Rennen" title="Älteres Rennen">←</button>
+          <label><span class="breit">Rennen</span> <select id="wahl"></select></label>
+          <button type="button" class="pfeil" id="neuer" aria-label="Neueres Rennen" title="Neueres Rennen">→</button>
+        </div>
+      </div>
+      <p class="leise" id="fakten" aria-live="polite"></p>
+      <div class="tafel" id="tafel">
+        <div class="verlauf">
+          <div class="verlaufkopf"><span id="verlauf-links"></span><span id="verlauf-rechts"></span></div>
+          <svg id="verlauf" preserveAspectRatio="none" role="img" aria-label="Platzierung Runde für Runde, Platz 1 oben"><path class="raster"/><path class="alle"/><path class="gewaehlt"/></svg>
+        </div>
+        <table>
+          <thead><tr>
+            <th scope="col">Platz</th><th scope="col">Kart</th><th scope="col" class="l" id="sp-name">Fahrer</th><th scope="col" class="breit">Runden</th><th scope="col" class="breit">Beste</th><th scope="col">Abstand</th><th scope="col" class="breit">Tempo</th><th scope="col" class="breit">ohne Kart</th>
+          </tr></thead>
+          <tbody id="zeilen"></tbody>
+        </table>
+      </div>
+      <p class="leise klein">Ein Klick auf einen Namen hebt den Rennverlauf hervor, ein Klick auf eine Startnummer zeigt das Kart. Tempo: Sekunden je Runde gegenüber dem Median des Feldes, minus ist schneller. „Ohne Kart“ zieht den geschätzten Vorteil des Karts ab. <span id="hinweis"></span></p>
+    </section>
+  </main>
+</div>
+
+<footer class="abschnitt fuss">
+  <div class="asphalt"></div>
+  <div class="inhalt">
+    <strong>Dr. Ralf A. Moskwa</strong>
+    <nav aria-label="Weitere Links">
+      <a href="https://github.com/isotopeRal/KartGuru">Daten und Skripte auf GitHub</a>
+      <a href="https://isotoperal.github.io/website/files/CVRalfMoskwa2026.pdf">Lebenslauf (PDF)</a>
+      <a href="https://www.linkedin.com/in/dr-ralf-a-moskwa-32a783176/">LinkedIn</a>
+    </nav>
+  </div>
+</footer>
+
+<script src="daten/rennen.js"></script>
+<script src="daten/karts.js"></script>
+<script src="seite/kartguru.js"></script>
+</body>
+</html>

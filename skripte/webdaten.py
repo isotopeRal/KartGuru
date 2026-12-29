@@ -1,0 +1,144 @@
+"""
+Webdaten: bereitet alle Rennen für die Seite KartGuru auf
+=========================================================
+BENUTZUNG
+  Nach jedem neuen Rennen einmal starten (nach scan_import.py). Danach die geänderten
+  Dateien zu GitHub hochladen, fertig.
+
+WAS PASSIERT
+  1. kart_datenbank.py rechnet Karts und Fahrer neu (Kart-Datenbank.xlsx, Grafiken).
+  2. Der Ordner "daten" wird neu geschrieben:
+       daten/rennen.js          Liste aller Rennen, das neueste zuerst
+       daten/karts.js           Tempo jedes Karts und wer damit gefahren ist
+       daten/rennen/<id>.js     alle Rundenzeiten eines Rennens
+     Die Seite lädt zuerst die beiden Übersichten und danach nur das gewählte Rennen.
+
+ÖFFENTLICH WERDEN NUR
+  Namen, wie sie auf dem Ausdruck stehen (erste Zeile der Rennen-Datei). Die Spalte "Person"
+  aus Fahrernamen.xlsx wird nur zum Rechnen benutzt und nie in den Ordner "daten" geschrieben.
+"""
+
+import datetime as dt
+import json
+import re
+
+import numpy as np
+
+import kart_datenbank
+from kart_gemeinsam import finde_kartwechsel, lade_rennen
+
+# =============================================================================
+# KONFIGURATION
+# =============================================================================
+
+# Diese Namen hebt die Seite in jedem Rennen von selbst hervor (du und deine Teams).
+ICH = ['Ralf', 'Last Lap Heroes']
+
+# =============================================================================
+# ENDE KONFIGURATION
+# =============================================================================
+
+BASIS_PFAD = kart_datenbank.BASIS_PFAD
+ZIEL = BASIS_PFAD / 'daten'
+
+
+def als_json(wert) -> str:
+    return json.dumps(wert, ensure_ascii=False, separators=(',', ':'))
+
+
+def zeilenweise(liste) -> str:
+    """Ein Eintrag je Zeile: So zeigt GitHub bei Änderungen genau, was neu ist."""
+    return '[\n' + ',\n'.join(als_json(e) for e in liste) + '\n]'
+
+
+def zerlege_namen(rennen: str):
+    """'2024-08-17 Lauf 22' -> ('2024-08-17', 22, False), '2026-10 Team' -> ('2026-10', None, True)"""
+    m = re.match(r'(20\d{2}-(?:0[1-9]|1[0-2])(?:-\d{2})?)(?!\d)(.*)', rennen)
+    if not m:
+        return None
+    lauf = re.search(r'Lauf\s*(\d+)', m[2])
+    return m[1], int(lauf[1]) if lauf else None, 'team' in m[2].lower()
+
+
+def anzeigename(name: str, ersatz_fuer: str) -> str:
+    """Name für die Seite. Karts ohne Namen und Ersatzkarts werden lesbar beschriftet."""
+    if ersatz_fuer:
+        return f'{ersatz_fuer} (Ersatzkart)'
+    if re.fullmatch(r'(Kart|Spalte)\W*\d*', name.strip()):
+        return 'ohne Namen'
+    return re.sub(r'\.\d+$| \(#\d+\)$', '', name.strip())
+
+
+def lies_rennen(rennen: str, einsaetze, kart_effekt):
+    """Alle Rundenzeiten eines Rennens in der Reihenfolge des Zieleinlaufs."""
+    r = lade_rennen(BASIS_PFAD / kart_datenbank.RENNEN_ORDNER / f'{rennen}.xlsx')
+    mit_runde0 = bool(r.runde0.notna().all())
+    werte = {(z.Name, z.Kart): z for z in einsaetze[einsaetze['Rennen'] == rennen].itertuples()}
+    wechsel = finde_kartwechsel(r)      # {Ersatzkart: Fahrer, der umgestiegen ist}
+    fahrer = []
+    for name in r.zeiten.columns:
+        # Tausendstel als ganze Zahlen; fehlt mittendrin eine Zeit, steht dort null
+        runden = [None if np.isnan(t) else round(t * 1000) for t in r.zeiten[name]]
+        while runden and runden[-1] is None:
+            runden.pop()
+        if not runden:
+            continue
+        z = werte.get((name, r.karts[name]))
+        fahrer.append({
+            'name': anzeigename(name, wechsel.get(name, '')),
+            'kart': int(r.karts[name] or 0),
+            'tempo': round(z.Abstand, 3) if z else None,
+            'ohneKart': round(z.Abstand - kart_effekt[z.Kart], 3) if z else None,
+            'runde0': round(r.runde0[name] * 1000) if mit_runde0 else None,
+            'runden': runden,
+        })
+
+    def rang(f):
+        ersatz = float(np.median([t for t in f['runden'] if t]))
+        return -len(f['runden']), (f['runde0'] or 0) + sum(t or ersatz for t in f['runden'])
+    fahrer.sort(key=rang)
+    return mit_runde0, fahrer
+
+
+def main():
+    einsaetze, modell, tabelle = kart_datenbank.main(anzeigen=False)
+    kart_effekt = modell.kart['Effekt']
+
+    (ZIEL / 'rennen').mkdir(parents=True, exist_ok=True)
+    liste, geschrieben, namen = [], set(), {}
+    for rennen in sorted(einsaetze['Rennen'].unique(), reverse=True):
+        teile = zerlege_namen(rennen)
+        if teile is None or not (BASIS_PFAD / kart_datenbank.RENNEN_ORDNER / f'{rennen}.xlsx').exists():
+            print(f'  NICHT AUF DER SEITE: {rennen} (Dateiname muss mit JJJJ-MM beginnen)')
+            continue
+        datum, lauf, team = teile
+        mit_runde0, fahrer = lies_rennen(rennen, einsaetze, kart_effekt)
+        kennung = re.sub(r'[^a-z0-9-]+', '_', rennen.lower().replace('lauf ', 'lauf-')).strip('_')
+        kopf = {'id': kennung, 'datum': datum, 'lauf': lauf, 'team': team}
+        text = (f'KARTGURU.geladen[{als_json(kennung)}]={{"runde0":{als_json(mit_runde0)},'
+                f'"fahrer":{zeilenweise(fahrer)}}};\n')
+        (ZIEL / 'rennen' / f'{kennung}.js').write_text(text, encoding='utf-8')
+        geschrieben.add(f'{kennung}.js')
+        liste.append(kopf)
+        for f in fahrer:
+            namen.setdefault(f['kart'], []).append([datum[:7], f['name']])
+    # Dateien von Rennen entfernen, die es nicht mehr gibt
+    for alt in (ZIEL / 'rennen').glob('*.js'):
+        if alt.name not in geschrieben:
+            alt.unlink()
+
+    karts = [{'nr': int(nr), 'urteil': z['Urteil'], 'sekunden': round(z['Effekt'], 3),
+              'unsicher': round(z['Unsicher'], 3), 'fahrer': namen.get(int(nr), [])}
+             for nr, z in tabelle.iterrows()]
+    (ZIEL / 'karts.js').write_text(f'KARTGURU.karts={zeilenweise(karts)};\n', encoding='utf-8')
+    (ZIEL / 'rennen.js').write_text(
+        f'window.KARTGURU={{"stand":"{dt.date.today():%Y-%m-%d}","ich":{als_json(ICH)},'
+        f'"geladen":{{}},"rennen":{zeilenweise(liste)}}};\n', encoding='utf-8')
+
+    groesse = sum(p.stat().st_size for p in ZIEL.rglob('*.js')) / 1000
+    print(f'\nSeite aktualisiert: {len(liste)} Rennen, {len(karts)} Karts, {groesse:.0f} KB in "daten"')
+    print('  Vorschau: index.html doppelklicken. Danach zu GitHub hochladen.')
+
+
+if __name__ == '__main__':
+    main()

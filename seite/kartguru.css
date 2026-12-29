@@ -1,0 +1,99 @@
+/* ==========================================================================
+   KartGuru im Design „Schichten“ der Website, Schicht „Asphalt“ mit Randstein.
+   Farben und Schriften (--tinte, --din, --wegrot …) kommen aus schichten.css
+   der Website, dort steht auch die Nachtschicht.
+   ========================================================================== */
+:root { --spur: #a9b0b5; }
+:root[data-schicht="nacht"] { --spur: #59636b; }
+*, *::before, *::after { box-sizing: border-box; }
+.asphalt { background: #8d959b url("asphalt.svg"); }
+[data-schicht="nacht"] .asphalt { background: #5a636b url("asphalt-nacht.svg"); }
+.randstein { position: relative; }
+.randstein::after { content: ""; position: absolute; inset: 0 0 0 auto; width: 7px; background: repeating-linear-gradient(180deg, #c9304a 0 26px, #ffffff 26px 52px); }
+
+/* ---------- Kopf: der Helm ist hier der markierte Menüpunkt ---------- */
+.logos .helm { padding: 0 5px; box-shadow: inset 0 -4px 0 var(--wegrot); }
+.helm svg { display: block; width: 42px; height: 36px; }
+.schale { fill: var(--tinte); } .visier { fill: var(--grund); } .streif { stroke: var(--tinte); stroke-width: 2; }
+.logos .logo-minguru { height: 42px; }
+
+/* ---------- Seite ---------- */
+.rahmen { min-width: 0; max-width: 1640px; padding: clamp(24px, 3vw, 44px) var(--rand) 72px; font-size: 17px; line-height: 1.5; }
+.rahmen h1 { font-size: clamp(38px, 4.6vw, 70px); line-height: 1; letter-spacing: -.01em; }
+.rahmen h2 { font-size: clamp(28px, 2.6vw, 38px); line-height: 1.1; }
+.rahmen section { margin-top: clamp(40px, 4.6vw, 72px); }
+.leise { max-width: 96ch; margin: 10px 0 0; color: var(--grau); }
+.klein { margin-top: 18px; font-size: 15.5px; }
+
+/* ---------- Startnummern: Farbe = Urteil über das Kart ---------- */
+.schild { display: inline-flex; align-items: center; justify-content: center; padding: 0; border: 1.5px solid var(--tinte); background: var(--grund); color: var(--tinte); font: 700 18px/1 var(--din); cursor: pointer; }
+.schild:hover { outline: 2px solid var(--tinte); outline-offset: 1px; }
+.schild[aria-pressed="true"] { outline: 4px solid var(--wegrot); outline-offset: 1px; }
+.rahmen button:focus-visible, .rahmen select:focus-visible { outline: 3px solid var(--spiegelblau); outline-offset: 2px; }
+[data-u="schnell"] { background: #14598c; color: #ffffff; }
+[data-u="eher schnell"] { background: #a9d3ee; color: #1b1b1b; }
+[data-u="eher langsam"] { background: #f6b63c; color: #1b1b1b; }
+[data-u="langsam"] { background: #8a4300; color: #ffffff; }
+
+/* ---------- Karts nach Tempo ---------- */
+.kartteil { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 32px clamp(28px, 4vw, 56px); margin-top: 26px; }
+.kartfeld { flex: 999 1 560px; min-width: 0; }
+.saeulen { display: flex; align-items: flex-end; gap: 6px; }
+.saeule { flex: 1 1 0; min-width: 0; }
+.stapel { display: flex; flex-direction: column; gap: 5px; }
+.stapel .schild { width: 100%; height: 36px; }
+.wert { padding-top: 14px; text-align: center; font: 400 15px/1.2 var(--din); color: var(--grau); }
+.achse { display: flex; justify-content: space-between; margin-top: 6px; padding-top: 8px; border-top: 2px solid var(--tinte); font: 700 17px/1.2 var(--din); }
+.legende { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-top: 18px; font-size: 15px; color: var(--grau); }
+.legende span { display: flex; align-items: center; gap: 8px; }
+.legende i { width: 22px; height: 14px; border: 1px solid var(--tinte); }
+.kartinfo { flex: 1 1 320px; padding: 20px 22px; border: 2.5px solid var(--tinte); }
+.kartinfo h3 { font-size: 30px; line-height: 1.1; }
+.kartinfo p { margin: 8px 0 0; }
+.kartinfo .zahl { margin-top: 14px; font: 400 16px/1.3 var(--din); color: var(--grau); }
+.kartinfo .wer { margin-top: 4px; font-size: 16px; }
+
+/* ---------- Rennen auswählen ---------- */
+.rennkopf { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 18px 32px; }
+.marke { margin: 0 0 4px; font: 400 17px/1.2 var(--din); color: var(--rottext); }
+.wahl { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.wahl label { display: flex; align-items: center; gap: 10px; font: 400 17px/1.2 var(--din); }
+.wahl select, .pfeil { min-height: 44px; border: 1.5px solid var(--tinte); border-radius: 0; background: var(--grund); color: var(--tinte); font: 400 17px/1.2 var(--din); cursor: pointer; }
+.wahl select { padding: 0 10px; }
+.pfeil { width: 44px; padding: 0; }
+.pfeil:hover:not(:disabled) { background: var(--tinte); color: var(--grund); }
+.pfeil:disabled { opacity: .35; cursor: default; }
+
+/* ---------- Rennverlauf und Ergebnis: Linien und Zeilen haben dieselbe Höhe (36 px) ---------- */
+.tafel { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 7fr); margin-top: 24px; }
+.verlaufkopf { display: flex; align-items: center; justify-content: space-between; height: 44px; padding-right: 14px; border-bottom: 2px solid var(--tinte); font: 400 16px/1.1 var(--din); color: var(--grau); }
+.verlauf svg { display: block; width: 100%; height: calc(var(--n, 10) * 36px); }
+.verlauf path { fill: none; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+.raster { stroke: var(--linie); stroke-width: 1; }
+.alle { stroke: var(--spur); stroke-width: 1.6; }
+.gewaehlt { stroke: var(--wegrot); stroke-width: 4; }
+.tafel table { width: 100%; border-collapse: separate; border-spacing: 0; align-self: start; }
+.tafel th, .tafel td { height: 36px; padding: 0 10px; border-bottom: 1px solid var(--linie); text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tafel thead th { height: 44px; border-bottom: 2px solid var(--tinte); font: 400 16px/1.1 var(--din); color: var(--grau); }
+.tafel .l { width: 32%; text-align: left; }
+.tafel tr[data-an] > * { background: var(--zeiger); }
+.tafel .schild { width: 42px; height: 28px; font-size: 16px; }
+.fahrer { display: block; width: 100%; height: 34px; padding: 0; border: 0; background: none; color: inherit; font: 600 17px/1.2 var(--text); text-align: left; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+.fahrer:hover { text-decoration: underline; text-underline-offset: 4px; }
+
+/* ---------- Handy ---------- */
+@media (max-width: 860px) {
+  .breit, .achse { display: none !important; }
+  .saeulen { flex-direction: column; align-items: stretch; gap: 0; }
+  .saeule { display: flex; flex-direction: row-reverse; justify-content: flex-end; align-items: center; gap: 12px; padding: 5px 0; border-bottom: 1px solid var(--linie); }
+  .stapel { flex-direction: row; flex-wrap: wrap; }
+  .stapel .schild { width: 46px; height: 44px; }
+  .wert { flex: none; width: 34px; padding: 0; text-align: right; }
+  .tafel { grid-template-columns: minmax(0, 1fr); }
+  .verlauf { order: 2; margin-top: 28px; }
+  .verlauf svg { height: calc(var(--n, 10) * 14px); }
+  .tafel th, .tafel td { height: 44px; padding: 0 4px; font-size: 16px; }
+  .tafel .l { width: auto; }
+  .fahrer { max-width: 172px; height: 42px; font-size: 16px; }
+}
+
