@@ -205,24 +205,43 @@ def feld_median(zeiten: pd.DataFrame, runde0: pd.Series, cutoff=80, min_karts=5)
     return ergebnis
 
 
-def finde_kartwechsel(r: Rennen, max_pause=240) -> dict:
+def finde_kartwechsel(r: Rennen, max_pause=240, spaeter_start=120) -> dict:
     """
-    Steigt jemand im Rennen auf ein Ersatzkart um, führt die Zeitnahme es ohne
-    Fahrernamen als eigene Zeile, z.B. "Kart 62". Der Fahrer ist derjenige, der
-    kurz vorher ausgestiegen ist. Gibt {'Kart 62': 'Frank'} zurück.
+    Steigt jemand im Rennen auf ein anderes Kart um, führt die Zeitnahme beide Karts
+    als eigene Zeilen. Meist trägt nur eine davon den Fahrernamen, die andere heißt
+    z.B. "Kart 79". Beides kommt vor:
+      - Das ZWEITE Kart ist ohne Namen: Tobias steigt aus, kurz danach startet "Kart 79".
+      - Das ERSTE Kart ist ohne Namen: "Kart 29" hört auf, kurz danach startet Benny.
+    Zugeordnet wird über die Uhrzeit, und nur, wenn genau ein Fahrer passt.
+    Gibt {'Kart 79': 'Tobias', 'Kart 29': 'Benny'} zurück. In welcher Reihenfolge die
+    Karts gefahren wurden, sagt erstes_kart().
 
-    max_pause: höchstens so viele Sekunden zwischen Ausstieg und erster Zeitnahme.
+    max_pause:     höchstens so viele Sekunden zwischen Ausstieg und erster Zeitnahme
+    spaeter_start: erst ab dieser Sekunde gilt eine erste Zeitnahme als Einstieg mitten
+                   im Rennen (die normale Startrunde dauert rund eine Minute)
     Ohne Runde 0 in der Tabelle ist keine Zuordnung möglich.
     """
     _, ende = zeitachse(r.zeiten, r.runde0)
-    schluss = ende.max()
+    schluss, start = ende.max(), r.runde0.reindex(r.zeiten.columns)
+    ohne_namen = [n for n in r.zeiten.columns if re.fullmatch(r'Kart\W*\d+', n.strip())]
+    benannt = [n for n in r.zeiten.columns if n not in ohne_namen]
     wechsel = {}
-    for name in r.zeiten.columns:
-        start = r.runde0[name]
-        if not re.fullmatch(r'Kart\W*\d+', name.strip()) or np.isnan(start) or start < max_pause:
+    for kart in ohne_namen:
+        if np.isnan(start[kart]):
             continue
-        pause = start - schluss.drop(name)
+        if start[kart] >= spaeter_start:        # zweites Kart: Wer stieg kurz vorher aus?
+            pause = start[kart] - schluss[benannt]
+        else:                                   # erstes Kart: Wer stieg kurz danach ein?
+            spaet = start[benannt]
+            pause = spaet[spaet >= spaeter_start] - schluss[kart]
         kandidaten = pause[(pause > 0) & (pause <= max_pause)]
-        if len(kandidaten) == 1:      # nur wenn es eindeutig ist
-            wechsel[name] = kandidaten.index[0]
-    return wechsel
+        if len(kandidaten) == 1:                # nur wenn es eindeutig ist
+            wechsel[kart] = kandidaten.index[0]
+    # Passt derselbe Fahrer zu mehreren Karts, ist es nicht eindeutig -> keines zuordnen
+    fahrer = list(wechsel.values())
+    return {kart: f for kart, f in wechsel.items() if fahrer.count(f) == 1}
+
+
+def erstes_kart(r: Rennen, kart: str, fahrer: str) -> str:
+    """Welche der beiden Zeilen eines Kartwechsels wurde zuerst gefahren?"""
+    return kart if r.runde0[kart] < r.runde0[fahrer] else fahrer

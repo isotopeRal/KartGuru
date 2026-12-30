@@ -25,7 +25,8 @@ ERGEBNIS
                     in Spalte E eintragen, sie gelten sofort auch im ersten Blatt.
 
 SO FUNKTIONIERT ES
-  1. Seite gerade drehen, gewölbtes Papier glattziehen, auf einheitliche Größe bringen.
+  1. Seite gerade drehen, gewölbtes oder welliges Papier glattziehen, auf einheitliche
+     Größe bringen.
   2. Tabellenlinien entfernen, einzelne Ziffern freistellen.
   3. Jede Ziffer mit einem kleinen neuronalen Netz erkennen. Es wurde mit den
      Ziffern aus sechs Rennen (2023-2025), scharf und als unscharfe Fotos,
@@ -71,9 +72,7 @@ INPUT_ORDNER = 'Input'
 # Alle Dateien EINES Rennens, Seite 1 zuerst. Kommas nicht vergessen!
 # Ein PDF mit mehreren Seiten ist nur eine Datei: ['Rennen.pdf']
 SCAN_DATEIEN = [
-    'August 2024-1 55 Runden.jpg',
-    'August 2024-2 55 Runden.jpg',
-    'August 2024-3 55 Runden.jpg',
+    '2025-08-24 Erzgebirgsring 2h.pdf',
 ]
 
 # Unterordner (in BASIS_PFAD) für die erzeugten Excel-Dateien
@@ -146,11 +145,33 @@ def grober_winkel(grau):
     return float(max(np.arange(grob - 0.25, grob + 0.26, 0.05), key=schaerfe))
 
 
-def ausrichten(grau):
+def schlangenlinien(grau):
+    """
+    Findet Tabellenlinien auch auf welligem Papier: Jede zusammenhängende dünne
+    Linie zählt, egal wie sie sich schlängelt. Gibt je Linie Anfangs- und Endpunkt.
+    """
+    h, w = grau.shape
+    striche = cv2.morphologyEx(schwarzweiss(grau), cv2.MORPH_OPEN, np.ones((1, 25), np.uint8))
+    # Kleine Lücken schließen: An den Treppenstufen einer schrägen Linie reißt sie ab
+    striche = cv2.dilate(striche, np.ones((3, 21), np.uint8))
+    anzahl, nummern, werte, _ = cv2.connectedComponentsWithStats(striche, connectivity=8)
+    linien = []
+    for i in range(1, anzahl):
+        x, y, b, hoehe, _ = werte[i]
+        if b < 0.5 * w or hoehe > 0.06 * h:
+            continue
+        feld = nummern[y:y + hoehe, x:x + b] == i
+        # Höhe der Linie kurz hinter dem Anfang und kurz vor dem Ende
+        yl, yr = [y + np.where(feld[:, sp])[0].mean() for sp in (slice(12, 30), slice(-30, -12))]
+        linien.append((x + 10, yl, x + b - 10, yr))
+    return np.array(linien, dtype=float) if linien else None
+
+
+def ausrichten(grau, wellig=False):
     """
     Dreht die Seite gerade, entzerrt schräge Fotos und skaliert die Tabelle auf
     TABELLENBREITE. Gibt (Bild, x-Position des linken Tabellenrands, 3x3-Matrix
-    der Umrechnung) zurück.
+    der Umrechnung) zurück. wellig=True ist für geknicktes oder gewelltes Papier.
     """
     # Kleine Fotos zuerst vergrößern, damit Linien sicher gefunden werden
     vorab = np.eye(3)
@@ -167,9 +188,12 @@ def ausrichten(grau):
         gerade = cv2.warpPerspective(grau, vorab, (w, h), flags=cv2.INTER_CUBIC, borderValue=255)
     # Schritt 2: Feinkorrektur und Tabellenbreite aus den Tabellenlinien
     # (nur waagerechte Striche behalten, das macht die Suche viel schneller)
-    striche = cv2.morphologyEx(schwarzweiss(gerade), cv2.MORPH_OPEN, np.ones((1, 40), np.uint8))
-    linien = cv2.HoughLinesP(striche, 1, np.pi / 1800, 300,
-                             minLineLength=int(w * 0.5), maxLineGap=15)
+    if wellig:
+        linien = schlangenlinien(gerade)
+    else:
+        striche = cv2.morphologyEx(schwarzweiss(gerade), cv2.MORPH_OPEN, np.ones((1, 40), np.uint8))
+        linien = cv2.HoughLinesP(striche, 1, np.pi / 1800, 300,
+                                 minLineLength=int(w * 0.5), maxLineGap=15)
     if linien is None:
         return None
     linien = linien.reshape(-1, 4).astype(float)
@@ -200,7 +224,7 @@ def ausrichten(grau):
     groesse = (breite, int(h * skala) + 40)
     bild = cv2.warpPerspective(grau, matrix, groesse, flags=cv2.INTER_CUBIC, borderValue=255)
     # Schritt 3: gewölbtes Papier glattziehen
-    glatt = glaetten(grau, bild, links, matrix)
+    glatt = (glaetten_wellig if wellig else glaetten)(grau, bild, links, matrix)
     return (bild if glatt is None else glatt), links, matrix
 
 
@@ -277,6 +301,83 @@ def glaetten(grau, bild, links, matrix):
     karten = [cv2.remap(quelle[..., k].astype(np.float32), zx, zy, cv2.INTER_LINEAR)
               for k in (0, 1)]
     return cv2.remap(grau, *karten, cv2.INTER_CUBIC, borderValue=255)
+
+
+def glaetten_wellig(grau, bild, links, matrix):
+    """
+    Wie glaetten(), aber für Knicke und enge Wellen: Statt einer einzigen glatten
+    Fläche darf sich die Verschiebung alle 100 Pixel ändern. In drei Durchgängen
+    wird das Ergebnis jeweils nachgemessen und verfeinert.
+    """
+    hoehe, breite = bild.shape
+    knoten_x = np.linspace(0, 1, 23)        # Stützstellen über die Tabellenbreite
+    knoten_y = np.linspace(0, 1, 8)         # Stützstellen über die Seitenhöhe
+    nx, ny = len(knoten_x), len(knoten_y)
+    fein = np.linspace(0, 1, 2201)
+    huete = np.array([np.interp(fein, knoten_x, e) for e in np.eye(nx)])
+    summe = np.cumsum(huete, axis=1) * (fein[1] - fein[0])      # Fläche unter jedem "Hut"
+
+    # Karte: Welche Stelle im Foto gehört zu welchem Punkt des geglätteten Bildes?
+    raster = 8
+    gx, gy = np.meshgrid(np.arange(0, breite + raster, raster, dtype=float),
+                         np.arange(0, hoehe + raster, raster, dtype=float))
+    quelle = cv2.perspectiveTransform(np.stack([gx, gy], axis=-1).reshape(-1, 1, 2),
+                                      np.linalg.inv(matrix)).reshape(*gx.shape, 2)
+    zx, zy = np.meshgrid(np.arange(breite, dtype=np.float32) / raster,
+                         np.arange(hoehe, dtype=np.float32) / raster)
+
+    # Dämpfung: Nachbarwerte sollen sich ähneln, nach unten stärker als zur Seite
+    glatt_x = np.kron(np.diff(np.eye(nx), axis=0), np.eye(ny)) * 0.4
+    glatt_y = np.kron(np.eye(nx), np.diff(np.eye(ny), axis=0)) * 1.5
+    daempfung = np.vstack([glatt_x, glatt_y, np.eye(nx * ny) * 0.05])
+
+    streifen = 60
+    for _ in range(3):
+        striche = cv2.morphologyEx(schwarzweiss(bild), cv2.MORPH_OPEN, np.ones((1, 25), np.uint8))
+        striche = cv2.dilate(striche, np.ones((1, 9), np.uint8))
+        stuecke = []
+        for x0 in range(int(links), int(links) + TABELLENBREITE - streifen + 1, streifen // 2):
+            anzahl, nummern, werte, _ = cv2.connectedComponentsWithStats(
+                striche[:, x0:x0 + streifen], connectivity=8)
+            for i in range(1, anzahl):
+                _, y, b, h, flaeche = werte[i]
+                if b < 0.95 * streifen or h > 18 or flaeche > 9 * b:
+                    continue
+                ys, xs = np.where(nummern[y:y + h] == i)
+                stuecke.append((x0 + streifen / 2, y + ys.mean(), np.polyfit(xs, ys, 1)[0]))
+        if len(stuecke) < 100:
+            break
+        x, y, s = np.array(stuecke).T
+        u, v = (x - links) / TABELLENBREITE, y / hoehe
+        in_x = np.array([np.interp(u, knoten_x, e) for e in np.eye(nx)])
+        in_y = np.array([np.interp(v, knoten_y, e) for e in np.eye(ny)])
+        a = np.einsum('in,jn->nij', in_x, in_y).reshape(len(s), -1)
+        gut = np.abs(s - np.median(s)) < 0.2
+        for _ in range(6):      # Ausreißer schrittweise verwerfen
+            c = np.linalg.lstsq(np.vstack([a[gut], daempfung]),
+                                np.concatenate([-s[gut], np.zeros(len(daempfung))]), rcond=None)[0]
+            rest = np.abs(a @ c + s)
+            gut = rest < max(0.012, 3 * np.median(rest[gut]))
+        c = c.reshape(nx, ny) * TABELLENBREITE
+
+        def g(px, py):
+            u = np.clip((px - links) / TABELLENBREITE, 0, 1)
+            v = np.clip(py, y[gut].min(), y[gut].max()) / hoehe
+            in_x = np.array([np.interp(u, fein, z) for z in summe])
+            in_y = np.array([np.interp(v, knoten_y, e) for e in np.eye(ny)])
+            return np.einsum('i...,j...,ij->...', in_x, in_y, c)
+
+        alt = gy.copy()
+        for _ in range(8):
+            alt = gy - g(gx, alt)
+        # Neue Verschiebung hinter die bisherige Karte schalten
+        karte = [(gx / raster).astype(np.float32), (alt / raster).astype(np.float32)]
+        quelle = np.stack([cv2.remap(quelle[..., k].astype(np.float32), *karte, cv2.INTER_LINEAR,
+                                     borderMode=cv2.BORDER_REPLICATE) for k in (0, 1)], axis=-1)
+        voll = [cv2.remap(quelle[..., k].astype(np.float32), zx, zy, cv2.INTER_LINEAR,
+                          borderMode=cv2.BORDER_REPLICATE) for k in (0, 1)]
+        bild = cv2.remap(grau, *voll, cv2.INTER_CUBIC, borderValue=255)
+    return bild
 
 
 def fluchtende_ecken(linien, winkel, hoehe):
@@ -532,8 +633,41 @@ def verbessere(bild, abschnitt):
 # -----------------------------------------------------------------------------
 
 def lies_seite(grau, pdf_seite):
-    """Gibt (Rundenabschnitte, Ergebniszeilen, Kopfdaten) einer Seite zurück."""
-    ausgerichtet = ausrichten(grau)
+    """
+    Gibt (Rundenabschnitte, Ergebniszeilen, Kopfdaten) einer Seite zurück. Klappt
+    das normale Verfahren nicht gut, wird die Seite als welliges Papier gelesen.
+    Diese zweite Lesung gilt nur, wenn sie deutlich besser ist.
+    """
+    normal = lies_seite_mit(grau, pdf_seite, wellig=False)
+    if guete(normal)[1] < 0.03:
+        return normal
+    gewellt = lies_seite_mit(grau, pdf_seite, wellig=True)
+    return gewellt if guete(gewellt)[0] > 1.03 * guete(normal)[0] else normal
+
+
+def guete(gelesen):
+    """Bewertet eine Lesung: (Punkte, Anteil unsicherer oder fehlender Stellen)."""
+    abschnitte, ergebnis, _ = gelesen
+    sicher = schlecht = 0
+    for nr, (_, abschnitt) in enumerate(abschnitte):
+        spalten = max(len(z) for z in abschnitt.values())
+        ist = sum(z.sicherheit >= MIN_SICHERHEIT for zellen in abschnitt.values() for z in zellen)
+        sicher += ist
+        schlecht += sum(len(z) for z in abschnitt.values()) - ist
+        # Fehlende Zeilen: Lücken in der Zählung, oder die Tabelle ist mittendrin abgerissen
+        schlecht += (max(abschnitt) - min(abschnitt) + 1 - len(abschnitt)) * spalten
+        if nr > 0 and min(abschnitt) != 0:
+            schlecht += 3 * spalten
+        # Fehlende Zellen: Nach unten dürfen Zeilen kürzer werden, aber nie wieder länger
+        laengen = [len(abschnitt[r]) for r in sorted(abschnitt)]
+        schlecht += sum(max(laengen[i:]) - n for i, n in enumerate(laengen))
+    if not sicher:
+        return len(ergebnis) - schlecht, 1.0
+    return sicher + 5 * len(ergebnis) - schlecht, schlecht / (sicher + schlecht)
+
+
+def lies_seite_mit(grau, pdf_seite, wellig):
+    ausgerichtet = ausrichten(grau, wellig)
     if ausgerichtet is None:
         return [], [], {}
     bild, links, matrix = ausgerichtet
@@ -709,8 +843,12 @@ def lies_kopf(pdf_seite, bild, ergebnis):
     text = pdf_seite.get_textpage().get_text_range() if pdf_seite is not None else ''
     if not text.strip() and ergebnis:       # Seitenkopf oberhalb der Ergebnistabelle
         text = '\n'.join(t for t, _, _ in mac_texte(bild[:max(50, int(ergebnis[0]['y']) - 30)]))
-    if m := re.search(r'\b(\d{2})\.(\d{2})\.(20\d{2})', text):
-        kopf['datum'] = f'{m[3]}-{m[2]}-{m[1]}'
+    # Das Datum steht mehrfach auf der Seite (Kopf, Start, Fußzeile). Unmögliche Angaben wie
+    # "10.00.2023" sind Lesefehler, von den übrigen gilt die häufigste.
+    daten = [f'{j}-{m}-{t}' for t, m, j in re.findall(r'\b(\d{2})\.(\d{2})\.(20\d{2})', text)
+             if 1 <= int(m) <= 12 and 1 <= int(t) <= 31]
+    if daten:
+        kopf['datum'] = max(daten, key=daten.count)
     if m := re.search(r'\bLauf\s*(\d+)', text):
         kopf['lauf'] = m[1]
     return kopf
@@ -1021,6 +1159,8 @@ def datum_aus_name(text):
     """'55 Runden 21. September 2025' -> '2025-09-21' (Ersatz, wenn im PDF kein Text steht)."""
     # macOS speichert Umlaute in Dateinamen zerlegt (a + Punkte) -> zusammensetzen
     text = unicodedata.normalize('NFC', text).lower()
+    if m := re.search(r'20\d{2}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])(?!\d)', text):
+        return m[0]             # steht schon richtig da: '2023-06-10-Erzgebirgsring'
     m = re.search(r'(\d{1,2})\.\s*(' + '|'.join(MONATE) + r')\D*(20\d{2})', text)
     if m:
         return f'{m[3]}-{MONATE.index(m[2]) + 1:02d}-{int(m[1]):02d}'

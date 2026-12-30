@@ -57,13 +57,14 @@
     if (!k) return;
     kartAn = nummer;
     markiereKart();
-    var n = k.fahrer.length;
+    var n = k.fahrer.length, weg = k.fahrer.filter(function (f) { return f[2]; }).length;
     $('kartinfo').replaceChildren(
       neu('h3', '', 'Kart ' + k.nr + ': ' + urteil(k)),
       neu('p', '', komma(Math.abs(k.sekunden), 2) + ' s je Runde ' + (k.sekunden < 0 ? 'schneller' : 'langsamer')
         + ' als das Durchschnittskart, Unsicherheit ±\u00a0' + komma(k.unsicher, 2) + '\u00a0s.'),
-      neu('p', 'zahl', (n === 1 ? '1 Einsatz' : n + ' Einsätze') + (n ? ', zuletzt ' + datum(k.fahrer[0][0]) : '')),
-      neu('p', 'wer', k.fahrer.map(function (f) { return f[1] + ' (' + f[0].slice(5) + '/' + f[0].slice(2, 4) + ')'; }).join(', ')));
+      neu('p', 'zahl', (n === 1 ? '1 Einsatz' : n + ' Einsätze') + (n ? ', zuletzt ' + datum(k.fahrer[0][0]) : '')
+        + (weg ? '. Im Rennen abgestellt: ' + weg + '-mal, zählt nicht fürs Tempo.' : '')),
+      neu('p', 'wer', k.fahrer.map(function (f) { return f[1] + ' (' + f[0].slice(5) + '/' + f[0].slice(2, 4) + (f[2] ? ', abgestellt' : '') + ')'; }).join(', ')));
   }
   function markiereKart() {
     document.querySelectorAll('.schild').forEach(function (b) { b.setAttribute('aria-pressed', String(Number(b.dataset.kart) === kartAn)); });
@@ -180,6 +181,7 @@
   $('aelter').addEventListener('click', function () { if (nr < D.rennen.length - 1) waehle(nr + 1, true); });
   $('neuer').addEventListener('click', function () { if (nr > 0) waehle(nr - 1, true); });
   window.addEventListener('popstate', ausAdresse);
+  $('saison').textContent = 'Stand: Saison ' + D.saison + ', ältere Rennen zählen für die Karts weniger.';
   zeichneKarts();
   zeigeKart(D.karts[0].nr);
   ausAdresse();

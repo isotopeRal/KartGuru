@@ -21,8 +21,11 @@ WARUM DIE FAHRERNAMEN SO WICHTIG SIND
      bleiben bei jedem weiteren Lauf erhalten.
 
 KARTWECHSEL IM RENNEN
-  Ersatzkarts stehen im Ausdruck ohne Namen ("Kart 62"). Das Skript ordnet sie über
-  die Uhrzeit dem Fahrer zu, der kurz vorher ausgestiegen ist. Das ist der beste
+  Eines der beiden Karts steht im Ausdruck ohne Namen ("Kart 62"). Das Skript ordnet es
+  über die Uhrzeit dem Fahrer zu, der kurz vorher aus- oder kurz danach eingestiegen ist.
+  Gewechselt wird meist, weil ein Kart defekt oder auffällig langsam ist. Das abgestellte Kart
+  zählt deshalb nicht fürs Tempo (VOR_WECHSEL_WERTEN), es wird aber gezählt, wie oft ein Kart
+  im Rennen abgestellt wurde. Mit VOR_WECHSEL_WERTEN = True zählen beide. Das wäre der beste
   Kartvergleich überhaupt: gleicher Fahrer, gleicher Tag, zwei Karts.
 
 SO WIRD GERECHNET
@@ -31,6 +34,9 @@ SO WIRD GERECHNET
   - Fahrer und Karts werden als Abweichungen vom Durchschnitt geschätzt und umso
     stärker Richtung 0 gezogen, je weniger Einsätze es gibt (gemischtes Modell).
     Ein Kart mit einem einzigen schnellen Rennen wird so nicht gleich Spitzenreiter.
+  - Im Winter wird an den Karts geschraubt. Mit jedem Winter, der dazwischen liegt, sagt
+    ein altes Rennen deshalb weniger über das heutige Kart (WINTER). Bei den Fahrern
+    zählen alle Rennen gleich, ihr Tempo ist über die Jahre sehr konstant.
 """
 
 import difflib
@@ -46,7 +52,7 @@ from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
-from kart_gemeinsam import feld_median, finde_kartwechsel, lade_rennen
+from kart_gemeinsam import erstes_kart, feld_median, finde_kartwechsel, lade_rennen
 
 # Auf Macs mit M4-Chip meldet NumPy bei Matrixrechnungen Warnungen wie "divide by zero
 # encountered in matmul", obwohl die Ergebnisse stimmen (bekannter Fehler in Apples
@@ -68,8 +74,14 @@ RENNEN_ORDNER = 'Rundenzeiten'
 # Bezeichnung mit Jahr und Monat beginnen.
 WEITERE_RENNEN = {}
 
-# Nur Rennen ab diesem Zeitpunkt, z.B. '2026-01' nach einem Umbau der Karts.
-# None = alle Rennen.
+# Wie ähnlich ist ein Kart nach einem Winter noch sich selbst? 0.85 = zu 85 %, nach zwei
+# Wintern 0.85 * 0.85 = 72 % und so weiter. Innerhalb einer Saison zählt alles voll.
+# 1 = Karts ändern sich nie, 0 = jede Saison beginnt bei null.
+# Geschätzt aus 24 Rennen von 2020 bis 2026 (bester Wert 0,84, plausibel etwa 0,6 bis 0,95).
+WINTER = 0.85
+
+# Nur Rennen ab diesem Zeitpunkt, z.B. '2027-01', wenn es ganz neue Karts gibt.
+# None = alle Rennen. Für normale Änderungen im Winter reicht WINTER.
 NUR_AB = None
 
 CUTOFF_SECONDS = 80     # wie in 55Runden.py: langsamere Runden = Boxenstopp
@@ -88,6 +100,13 @@ GLEICHNAMIGE = {
     'Frank': 'Frank S.',      # keine Nachnamen: Diese Datei ist öffentlich
 }
 
+# Wer mit wem fährt: 'Name auf dem Ausdruck': ('fährt auch mit', 'dann ist es').
+# Steht ein "Christian" im selben Rennen wie Björn, ist es Christian P. Fährt Björn nicht
+# mit, bleibt es offen, wer es ist. Ein anderer Eintrag in Fahrernamen.xlsx hat Vorrang.
+FAEHRT_MIT = {
+    'Christian': ('Björn', 'Christian P.'),
+}
+
 # Regenrunden zählen nicht mit: Im Nassen entscheidet das Können viel stärker als
 # das Kart. 1.05 = Runden, in denen das Feld über 5 % langsamer war als im Trockenen.
 # None = alle Runden werten.
@@ -95,7 +114,7 @@ REGEN_SCHWELLE = 1.05
 
 # Einsätze bis zu einem Kartwechsel werten? Wurde wegen eines Defekts gewechselt,
 # wirkt das alte Kart langsamer, als es normalerweise ist. False = weglassen.
-VOR_WECHSEL_WERTEN = True
+VOR_WECHSEL_WERTEN = False
 
 # Rückstände oberhalb dieses Werts werden gestaucht. Ob ein Anfänger 3 oder 5
 # Sekunden verliert, liegt an ihm und nicht am Kart.
@@ -159,19 +178,24 @@ def sammle_einsaetze() -> pd.DataFrame:
             if anteil > 0.05:
                 zusatz = f', {anteil:.0%} der Runden wegen Regen nicht gewertet'
         wechsel = finde_kartwechsel(r)
-        for neu, fahrer in wechsel.items():
-            zusatz += f', {fahrer} wechselte von Kart {r.karts[fahrer]} auf {r.karts[neu]}'
+        abgestellt = set()          # Zeilen mit dem Kart, das zuerst gefahren wurde
+        for kart, name in wechsel.items():
+            vorher = erstes_kart(r, kart, name)
+            nachher = name if vorher == kart else kart
+            abgestellt.add(vorher)
+            zusatz += f', {name} wechselte von Kart {r.karts[vorher]} auf {r.karts[nachher]}'
         gewertet = 0
         for fahrer in r.zeiten.columns:
             werte = abstand[fahrer].dropna()
-            if len(werte) < MIN_RUNDEN or not r.karts[fahrer]:
-                continue
-            if fahrer in wechsel.values() and not VOR_WECHSEL_WERTEN:
+            zaehlt = len(werte) >= MIN_RUNDEN and (fahrer not in abgestellt or VOR_WECHSEL_WERTEN)
+            # Abgestellte Karts bleiben in der Liste, auch wenn sie nicht gewertet werden
+            if not r.karts[fahrer] or not (zaehlt or fahrer in abgestellt):
                 continue
             zeilen.append({'Rennen': rennen, 'Name': fahrer, 'Kart': r.karts[fahrer],
                            'Wechsel': wechsel.get(fahrer, ''), 'Runden': len(werte), 'Beste': zeiten[fahrer].min(),
-                           'Abstand': werte.median()})
-            gewertet += 1
+                           'Abstand': werte.median(), 'Gewertet': zaehlt,
+                           'Abgestellt': fahrer in abgestellt})
+            gewertet += zaehlt
         print(f'  {rennen:<22} {gewertet:2d} Einsätze{zusatz}')
     if not zeilen:
         raise SystemExit('Keine Einsätze gefunden: RENNEN_ORDNER und WEITERE_RENNEN prüfen.')
@@ -211,20 +235,32 @@ def ordne_personen_zu(d: pd.DataFrame) -> pd.DataFrame:
                 person[z.Index] = f'{basis} ({rennen}, Kart {z.Kart})'
                 hinweis[z.Index] = 'Name doppelt im Rennen: bitte zuordnen'
     schluessel = {i: (z.Rennen, z.Name, z.Kart) for i, z in zip(d.index, d.itertuples())}
-    # Deine Einträge aus der Datei haben immer Vorrang
-    person = {i: alt.get(schluessel[i], p) for i, p in person.items()}
-    # Ersatzkarts bekommen die Person des Fahrers, der umgestiegen ist
+    # Wer mit wem fährt: Dann ist aus dem Vornamen klar, welche Person es ist
+    bekannte = {}
+    for rennen, gruppe in d.groupby('Rennen'):
+        namen = set(gruppe['Basis'])
+        for i, basis in gruppe['Basis'].items():
+            begleiter, richtig = FAEHRT_MIT.get(basis, (None, None))
+            if begleiter in namen and richtig not in namen and person[i] == basis:
+                person[i] = bekannte[i] = richtig
+    # Deine Einträge aus der Datei haben Vorrang. Steht dort nur der Name vom Ausdruck,
+    # hast du nichts geändert, und die Regel oben darf ihn ersetzen.
+    person = {i: p if i in bekannte and alt.get(schluessel[i]) == d.at[i, 'Basis']
+              else alt.get(schluessel[i], p) for i, p in person.items()}
+    # Karts ohne Namen bekommen die Person des Fahrers, der umgestiegen ist
     for i, z in zip(d.index, d.itertuples()):
         if z.Wechsel:
             vorher = d.index[(d['Rennen'] == z.Rennen) & (d['Name'] == z.Wechsel)]
-            hinweis[i] = f'Ersatzkart nach Kartwechsel von {z.Wechsel}'
+            hinweis[i] = f'Kartwechsel im Rennen: gefahren von {z.Wechsel}'
             if schluessel[i] not in alt:
                 person[i] = person[vorher[0]] if len(vorher) else z.Wechsel
     d['Person'] = pd.Series(person)
 
     # Hinweise, wo sich ein prüfender Blick lohnt
-    spanne = d.groupby('Person')['Abstand'].agg(lambda s: s.max() - s.min())
-    personen = sorted(p for p in d['Person'].unique() if '(' not in p)
+    # (abgestellte Karts zählen dabei nicht, sonst sähe jeder Defekt nach zwei Personen aus)
+    gewertet = d[d['Gewertet']]
+    spanne = gewertet.groupby('Person')['Abstand'].agg(lambda s: s.max() - s.min())
+    personen = sorted(p for p in gewertet['Person'].unique() if '(' not in p)
     je_person = {}
     for p in personen:
         teile = []
@@ -275,11 +311,24 @@ def _zuordnung(spalte):
     return np.array([[float(w == n) for n in namen] for w in spalte]), namen
 
 
+def saison(rennen):
+    """Das Jahr aus der Bezeichnung des Rennens: '2024-08-17 Lauf 22' -> 2024"""
+    jahr = re.search(r'20\d{2}', rennen)
+    if not jahr:
+        raise SystemExit(f'Im Namen des Rennens "{rennen}" fehlt das Jahr. Bitte die Datei umbenennen, '
+                         'zum Beispiel in "2026-08-23 Lauf 18.xlsx".')
+    return int(jahr[0])
+
+
 class Modell:
     """
     Gemischtes lineares Modell. Wie stark Fahrer und Karts typischerweise streuen,
     wird aus den Daten bestimmt (REML: alle Kombinationen eines Gitters probieren
     und die wahrscheinlichste nehmen).
+
+    Ergebnis: fahrer         Tempo jeder Person (alle Rennen zählen gleich)
+              kart           Tempo jedes Karts in der neuesten Saison
+              kart_damals    Karteinfluss je Einsatz, so wie das Kart in dem Jahr war
     """
 
     def __init__(self, d: pd.DataFrame, mit_kart=True):
@@ -287,8 +336,12 @@ class Modell:
         self.X, _ = _zuordnung(d['Rennen'])
         self.Zf, self.personen = _zuordnung(d['Person'])
         self.Zk, self.karts = _zuordnung(d['Kart'])
+        # Wie ähnlich sind sich zwei Einsätze im selben Kart? Je Winter dazwischen Faktor WINTER
+        jahre = np.array([saison(r) for r in d['Rennen']])
+        self.saison = int(jahre.max())
+        winter = float(WINTER) ** np.abs(jahre[:, None] - jahre[None, :])
         gitter = np.concatenate([[0], np.geomspace(0.1, 8, 24)])
-        ff, kk = self.Zf @ self.Zf.T, self.Zk @ self.Zk.T
+        ff, kk = self.Zf @ self.Zf.T, self.Zk @ self.Zk.T * winter
         n, freiheit = len(self.y), len(self.y) - self.X.shape[1]
         self.guete = -np.inf
         for f in gitter:
@@ -312,9 +365,12 @@ class Modell:
         Vi = np.linalg.inv(V)
         P = Vi - Vi @ self.X @ np.linalg.inv(self.X.T @ Vi @ self.X) @ self.X.T @ Vi
         self.fahrer = self._effekte(self.Zf, self.personen, self.streuung_fahrer, P)
-        self.kart = self._effekte(self.Zk, self.karts, self.streuung_kart, P)
+        heute = self.Zk * (float(WINTER) ** (self.saison - jahre))[:, None]
+        self.kart = self._effekte(heute, self.karts, self.streuung_kart, P)
+        self.kart_damals = self._effekte(kk, d.index, self.streuung_kart, P)['Effekt']
 
     def _effekte(self, Z, namen, streuung, P):
+        """Z: Wie viel sagt jeder Einsatz (Zeile) über jeden Fahrer oder jedes Kart (Spalte)?"""
         v = streuung ** 2
         effekt = v * Z.T @ P @ self.y
         unsicher = np.sqrt(np.clip(v - v ** 2 * np.einsum('ij,ik,kj->j', Z, P, Z), 0, None))
@@ -359,17 +415,19 @@ def formatiere(ws, breiten):
     ws.auto_filter.ref = ws.dimensions
 
 
-def schreibe_datenbank(d, m: Modell, tabelle, fahrer, erkennbar):
+def schreibe_datenbank(d, abgestellt, m: Modell, tabelle, fahrer, erkennbar):
     mappe = Workbook()
     ws = mappe.active
     ws.title = 'Karts'
     ws.append(['Kart', 'Einschätzung', 'Sekunden je Runde gegenüber Durchschnittskart',
                'Unsicherheit ±', 'Wahrscheinlich schneller als Durchschnitt', 'Einsätze',
-               'Personen', 'Zuletzt', 'Gefahren von'])
+               f'davon {m.saison}', 'Personen', 'Zuletzt', 'Im Rennen abgestellt', 'Gefahren von'])
     for kart, z in tabelle.iterrows():
         e = d[d['Kart'] == kart].sort_values('Rennen')
         ws.append([int(kart), z['Urteil'], round(z['Effekt'], 3), round(z['Unsicher'], 3),
-                   round(z['p'], 3), len(e), e['Person'].nunique(), e['Rennen'].iloc[-1],
+                   round(z['p'], 3), len(e), sum(saison(r) == m.saison for r in e['Rennen']),
+                   e['Person'].nunique(), e['Rennen'].iloc[-1],
+                   int((abgestellt == kart).sum()) or None,
                    ', '.join(f'{a} ({b[:7]})' if '(' not in a else a
                              for a, b in zip(e['Person'], e['Rennen']))])
         n = ws.max_row
@@ -378,10 +436,10 @@ def schreibe_datenbank(d, m: Modell, tabelle, fahrer, erkennbar):
         ws.cell(n, 5).number_format = '0%'
         if FARBEN[z['Urteil']]:
             ws.cell(n, 2).fill = PatternFill('solid', fgColor=FARBEN[z['Urteil']])
-    formatiere(ws, [8, 15, 20, 14, 20, 10, 10, 20, 110])
+    formatiere(ws, [8, 15, 20, 14, 20, 10, 10, 10, 20, 12, 110])
 
     d = d.copy()
-    d['OhneKart'] = d['Abstand'] - d['Kart'].map(m.kart['Effekt'])
+    d['OhneKart'] = d['Abstand'] - m.kart_damals
     d['Platz'] = d.groupby('Rennen')['Abstand'].rank(method='first').astype(int)
     d['PlatzOhneKart'] = d.groupby('Rennen')['OhneKart'].rank(method='first').astype(int)
 
@@ -390,7 +448,7 @@ def schreibe_datenbank(d, m: Modell, tabelle, fahrer, erkennbar):
                'Abstand zum Feld', 'davon Kart (geschätzt)', 'Abstand ohne Karteinfluss',
                'Platz nach Tempo', 'Platz ohne Karteinfluss', 'Plätze durch das Kart'])
     for z in d.sort_values(['Rennen', 'Abstand']).itertuples():
-        k = m.kart.loc[z.Kart, 'Effekt']
+        k = m.kart_damals[z.Index]
         we.append([z.Rennen, int(z.Kart), z.Person, z.Name, z.Runden, round(z.Beste, 3),
                    round(z.Abstand, 3), round(k, 3), round(z.OhneKart, 3),
                    z.Platz, z.PlatzOhneKart, z.PlatzOhneKart - z.Platz])
@@ -422,11 +480,15 @@ def schreibe_datenbank(d, m: Modell, tabelle, fahrer, erkennbar):
         'So liest du die Datenbank',
         'Minus = schneller. -0,50 heißt: Mit diesem Kart wäre derselbe Fahrer etwa eine halbe '
         'Sekunde je Runde schneller als mit einem durchschnittlichen Kart.',
+        f'Blatt Karts: Stand der Saison {m.saison}. Weil im Winter an den Karts geschraubt wird, sagen '
+        f'ältere Rennen weniger aus: Je Winter dazwischen bleibt ein Kart zu {WINTER:.0%} das alte '
+        '(WINTER). Wurde ein Kart lange nicht gefahren, ist die Unsicherheit deshalb größer.',
         'Blatt Fahrer: dasselbe umgekehrt, also das Tempo des Fahrers in einem durchschnittlichen '
         'Kart. Rückstände über 1 s sind gestaucht; ungestaucht stehen sie in der Spalte '
         '"Abstand ohne Karteinfluss".',
         'Blatt Einsätze: "Plätze durch das Kart" +2 heißt, dass das Kart geschätzt zwei Plätze '
-        'im Tempo-Ranking gebracht hat, -2 hat zwei gekostet.',
+        'im Tempo-Ranking gebracht hat, -2 hat zwei gekostet. Gerechnet wird mit dem Kart, wie es '
+        'in dem Jahr war, nicht mit dem Stand von heute.',
         'Unsicherheit ±: Der wahre Wert liegt in rund zwei Dritteln der Fälle innerhalb '
         'dieser Spanne.',
         'schnell / langsam: mindestens 98 % sicher. eher schnell / eher langsam: mindestens '
@@ -435,8 +497,12 @@ def schreibe_datenbank(d, m: Modell, tabelle, fahrer, erkennbar):
         f'Typischer Unterschied zwischen Karts: ±{m.streuung_kart:.2f} s je Runde, zwischen '
         f'Fahrern: ±{m.streuung_fahrer:.2f} s, Tagesform und Zufall: ±{m.streuung_rest:.2f} s.',
         'Regenrunden zählen nicht mit (REGEN_SCHWELLE).',
+        '"Im Rennen abgestellt": So oft ist jemand mitten im Rennen aus diesem Kart in ein anderes '
+        'umgestiegen. ' + ('Diese Einsätze zählen für das Tempo mit.' if VOR_WECHSEL_WERTEN else
+                           'Diese Einsätze zählen für das Tempo nicht mit, weil das Kart vermutlich '
+                           'defekt war (VOR_WECHSEL_WERTEN).'),
         'Nicht enthalten: Fahrergewicht, Verkehr, Defekte und Änderungen des Betreibers am Kart. '
-        'Dieselbe Nummer kann in einer neuen Saison ein anderes Kart sein (siehe NUR_AB).',
+        'Ein großer Umbau im Winter wird erst durch neue Rennen sichtbar.',
         'Bekommen Stammfahrer regelmäßig bevorzugte Karts, lässt sich das nur teilweise trennen.',
         f'Rennen: {", ".join(sorted(d["Rennen"].unique()))}',
     ]:
@@ -484,9 +550,11 @@ def zeichne(tabelle, einsaetze, datei, titel, ohne, vergleich, vorsatz=''):
 # -----------------------------------------------------------------------------
 
 def main(anzeigen=PLOT_ANZEIGEN):
-    """Rechnet alles neu. Gibt (Einsätze, Modell, Karttabelle) für webdaten.py zurück."""
+    """Rechnet alles neu. Gibt (alle Einsätze, Modell, Karttabelle) zurück."""
     print('Lese Rennen ...')
-    d = ordne_personen_zu(sammle_einsaetze())
+    alle = ordne_personen_zu(sammle_einsaetze())
+    d = alle[alle['Gewertet']]
+    abgestellt = alle.loc[alle['Abgestellt'], 'Kart']
 
     karts_je_person = d.groupby('Person')['Kart'].nunique()
     verbinder = int((karts_je_person > 1).sum())
@@ -502,17 +570,23 @@ def main(anzeigen=PLOT_ANZEIGEN):
 
     print(f'\n{len(d)} Einsätze, {d["Kart"].nunique()} Karts, {d["Person"].nunique()} Personen, '
           f'davon {verbinder} in mehreren Karts')
+    if len(abgestellt):
+        print(f'{len(abgestellt)} Karts im Rennen abgestellt, '
+              f'{"mitgewertet" if VOR_WECHSEL_WERTEN else "nicht gewertet"}: '
+              + ', '.join(f'{k} ({n[:10]})' for k, n in zip(abgestellt, alle.loc[abgestellt.index, 'Rennen'])))
     print(f'Karteinfluss {"erkennbar" if erkennbar else "NICHT erkennbar (Werte nicht verwenden)"}: '
           f'Karts ±{m.streuung_kart:.2f} s, Fahrer ±{m.streuung_fahrer:.2f} s, '
           f'Zufall ±{m.streuung_rest:.2f} s je Runde\n')
+    print(f'Karts, Stand der Saison {m.saison} (WINTER = {WINTER}):')
     for urteil in ('schnell', 'eher schnell', 'eher langsam', 'langsam'):
         auswahl = tabelle[tabelle['Urteil'] == urteil]
         if len(auswahl):
             print(f'  {urteil:<13}' + ', '.join(f'{k} ({z.Effekt:+.2f})'
                                                for k, z in zip(auswahl.index, auswahl.itertuples())))
 
-    schreibe_datenbank(d, m, tabelle, fahrer, erkennbar)
-    zeichne(tabelle, d['Kart'].value_counts(), GRAFIK_KARTS, 'Wie schnell sind die Karts?',
+    schreibe_datenbank(d, abgestellt, m, tabelle, fahrer, erkennbar)
+    zeichne(tabelle, d['Kart'].value_counts(), GRAFIK_KARTS,
+            f'Wie schnell sind die Karts? Stand: Saison {m.saison}',
             'Fahrereinfluss', 'Durchschnittskart', 'Kart ')
     # Wer nur einmal dabei war, steht im Blatt "Fahrer", aber nicht in der Grafik
     einsaetze = d['Person'].value_counts()
@@ -524,7 +598,7 @@ def main(anzeigen=PLOT_ANZEIGEN):
     print(f'  Bitte prüfen: {NAMEN_DATEI.name} (gelbe Spalte "Person")')
     if anzeigen:
         plt.show()
-    return d, m, tabelle
+    return alle, m, tabelle
 
 
 if __name__ == '__main__':

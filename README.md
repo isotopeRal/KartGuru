@@ -6,7 +6,7 @@ Rennauswertung für Leihkart-Rennen: Welches Kart ist schnell, und wie lief das 
 
 ## Was die Seite zeigt
 
-- **Karts:** Tempo jedes Karts gegenüber dem Durchschnittskart, das Können der Fahrer ist herausgerechnet. Ein Klick auf eine Startnummer zeigt Unsicherheit, Einsätze und Fahrer.
+- **Karts:** Tempo jedes Karts gegenüber dem Durchschnittskart, das Können der Fahrer ist herausgerechnet. Ein Klick auf eine Startnummer zeigt Unsicherheit, Einsätze und Fahrer. Die Karts zeigen den Stand der neuesten Saison: Weil im Winter an ihnen geschraubt wird, zählen ältere Rennen weniger (`WINTER` in `skripte/kart_datenbank.py`). Steigt jemand im Rennen auf ein anderes Kart um, zählt das abgestellte nicht fürs Tempo, weil es vermutlich defekt war. Wie oft das vorkam, steht dabei.
 - **Rennen:** Verlauf und Ergebnis des letzten Rennens, ältere über Liste oder Pfeile. Jedes Rennen hat eine eigene Adresse, z. B. `…/KartGuru/#2024-08-17_lauf-22`.
 - Hell und dunkel (Tagschicht und Nachtschicht), am Rechner und auf dem Handy.
 
@@ -16,7 +16,15 @@ Alle Skripte laufen auf dem eigenen Rechner, nichts davon läuft bei GitHub.
 
 1. Scan in den Ordner `Input` legen, in `skripte/scan_import.py` bei `SCAN_DATEIEN` eintragen und starten. In der neuen Datei unter `Rundenzeiten` Namen und gelbe Zellen prüfen, speichern und schließen.
 2. `skripte/webdaten.py` starten. Es rechnet die Kart-Datenbank neu und schreibt den Ordner `daten`.
-3. `index.html` doppelklicken und ansehen, dann die Änderungen zu GitHub hochladen. Die Seite ist wenige Minuten später aktuell.
+3. `index.html` doppelklicken und ansehen.
+4. Im Terminal im Ordner `KartGuru` hochladen. Die Seite ist wenige Minuten später aktuell.
+
+```bash
+git add -A
+git commit -m "Neues Rennen"
+git pull --rebase
+git push
+```
 
 `skripte/55Runden.py` zeichnet zusätzlich ausführliche Grafiken zu einem Rennen in den Ordner `Auswertungen` (nur lokal).
 
@@ -32,6 +40,24 @@ python3 -m venv .venv
 ```
 
 In PyCharm danach als Interpreter `.venv/bin/python` aus diesem Ordner wählen. Nicht einfach `pip install` im Terminal aufrufen: Steht vorne `(base)`, landen die Pakete im allgemeinen Anaconda und können dort andere Programme stören.
+
+### Hochladen einrichten
+
+Einmal je Rechner. Der Mac meldet sich mit einem SSH-Schlüssel bei GitHub an, das Passwort gilt im Terminal nicht.
+
+```bash
+ssh-keygen -t ed25519
+pbcopy < ~/.ssh/id_ed25519.pub
+```
+
+Den kopierten Schlüssel auf GitHub unter [Settings → SSH and GPG keys → New SSH key](https://github.com/settings/ssh/new) einfügen. Danach im Ordner `KartGuru`:
+
+```bash
+git remote set-url origin git@github.com:isotopeRal/KartGuru.git
+git config user.name "Ralf"
+git config user.email "isotopeRal@users.noreply.github.com"
+ssh -T git@github.com
+```
 
 ## Aufbau
 

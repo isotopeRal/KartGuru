@@ -1,13 +1,26 @@
-window.KARTGURU={"stand":"2026-12-29","ich":["Ralf","Last Lap Heroes"],"geladen":{},"rennen":[
-{"id":"2026-10_team","datum":"2026-10","lauf":null,"team":true},
-{"id":"2026-06_team","datum":"2026-06","lauf":null,"team":true},
-{"id":"2026-05","datum":"2026-05","lauf":null,"team":false},
-{"id":"2026-04","datum":"2026-04","lauf":null,"team":false},
+window.KARTGURU={"stand":"2026-12-30","saison":2026,"ich":["Ralf","Last Lap Heroes"],"geladen":{},"rennen":[
+{"id":"2026-10-04_team","datum":"2026-10-04","lauf":null,"team":true},
+{"id":"2026-08-23_lauf-18","datum":"2026-08-23","lauf":18,"team":false},
+{"id":"2026-08-02_lauf-18","datum":"2026-08-02","lauf":18,"team":false},
+{"id":"2026-06-21_team","datum":"2026-06-21","lauf":null,"team":true},
+{"id":"2026-06-07_lauf-19","datum":"2026-06-07","lauf":19,"team":false},
+{"id":"2026-05-17","datum":"2026-05-17","lauf":null,"team":false},
+{"id":"2026-04-25","datum":"2026-04-25","lauf":null,"team":false},
 {"id":"2025-10-25","datum":"2025-10-25","lauf":null,"team":false},
 {"id":"2025-09-21","datum":"2025-09-21","lauf":null,"team":false},
+{"id":"2025-08-24_lauf-17","datum":"2025-08-24","lauf":17,"team":false},
 {"id":"2025-08-03_lauf-21","datum":"2025-08-03","lauf":21,"team":false},
 {"id":"2025-04-27","datum":"2025-04-27","lauf":null,"team":false},
+{"id":"2024-10-19","datum":"2024-10-19","lauf":null,"team":false},
 {"id":"2024-08-17_lauf-22","datum":"2024-08-17","lauf":22,"team":false},
 {"id":"2024-05-11_lauf-18","datum":"2024-05-11","lauf":18,"team":false},
-{"id":"2023-10-01_lauf-15","datum":"2023-10-01","lauf":15,"team":false}
+{"id":"2024-04-28_lauf-14","datum":"2024-04-28","lauf":14,"team":false},
+{"id":"2023-10-01_lauf-15","datum":"2023-10-01","lauf":15,"team":false},
+{"id":"2023-07-22_lauf-18","datum":"2023-07-22","lauf":18,"team":false},
+{"id":"2023-06-10_lauf-18","datum":"2023-06-10","lauf":18,"team":false},
+{"id":"2022-06-18_lauf-23","datum":"2022-06-18","lauf":23,"team":false},
+{"id":"2022-05-07","datum":"2022-05-07","lauf":null,"team":false},
+{"id":"2020-10-24_lauf-8","datum":"2020-10-24","lauf":8,"team":false},
+{"id":"2020-09-13_lauf-18","datum":"2020-09-13","lauf":18,"team":false},
+{"id":"2020-07-12_lauf-24","datum":"2020-07-12","lauf":24,"team":false}
 ]};

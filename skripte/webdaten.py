@@ -25,7 +25,7 @@ import re
 import numpy as np
 
 import kart_datenbank
-from kart_gemeinsam import finde_kartwechsel, lade_rennen
+from kart_gemeinsam import erstes_kart, finde_kartwechsel, lade_rennen
 
 # =============================================================================
 # KONFIGURATION
@@ -60,21 +60,27 @@ def zerlege_namen(rennen: str):
     return m[1], int(lauf[1]) if lauf else None, 'team' in m[2].lower()
 
 
-def anzeigename(name: str, ersatz_fuer: str) -> str:
-    """Name für die Seite. Karts ohne Namen und Ersatzkarts werden lesbar beschriftet."""
-    if ersatz_fuer:
-        return f'{ersatz_fuer} (Ersatzkart)'
+def anzeigename(name: str, fahrer: str, zuerst: bool) -> str:
+    """
+    Name für die Seite. Nach einem Kartwechsel steht ein Kart ohne Namen in der Tabelle,
+    fahrer ist dann derjenige, der es gefahren hat (sonst leer).
+    """
+    if fahrer:
+        return f'{fahrer} ({"erstes Kart" if zuerst else "Ersatzkart"})'
     if re.fullmatch(r'(Kart|Spalte)\W*\d*', name.strip()):
         return 'ohne Namen'
     return re.sub(r'\.\d+$| \(#\d+\)$', '', name.strip())
 
 
-def lies_rennen(rennen: str, einsaetze, kart_effekt):
-    """Alle Rundenzeiten eines Rennens in der Reihenfolge des Zieleinlaufs."""
+def lies_rennen(rennen: str, einsaetze, kart_damals):
+    """
+    Alle Rundenzeiten eines Rennens in der Reihenfolge des Zieleinlaufs.
+    kart_damals: Karteinfluss je Einsatz, so wie das Kart in dem Jahr war.
+    """
     r = lade_rennen(BASIS_PFAD / kart_datenbank.RENNEN_ORDNER / f'{rennen}.xlsx')
     mit_runde0 = bool(r.runde0.notna().all())
     werte = {(z.Name, z.Kart): z for z in einsaetze[einsaetze['Rennen'] == rennen].itertuples()}
-    wechsel = finde_kartwechsel(r)      # {Ersatzkart: Fahrer, der umgestiegen ist}
+    wechsel = finde_kartwechsel(r)      # {Kart ohne Namen: Fahrer, der umgestiegen ist}
     fahrer = []
     for name in r.zeiten.columns:
         # Tausendstel als ganze Zahlen; fehlt mittendrin eine Zeit, steht dort null
@@ -85,12 +91,15 @@ def lies_rennen(rennen: str, einsaetze, kart_effekt):
             continue
         z = werte.get((name, r.karts[name]))
         fahrer.append({
-            'name': anzeigename(name, wechsel.get(name, '')),
+            'name': anzeigename(name, wechsel.get(name, ''),
+                                name in wechsel and erstes_kart(r, name, wechsel[name]) == name),
             'kart': int(r.karts[name] or 0),
-            'tempo': round(z.Abstand, 3) if z else None,
-            'ohneKart': round(z.Abstand - kart_effekt[z.Kart], 3) if z else None,
+            'tempo': round(z.Abstand, 3) if z and not np.isnan(z.Abstand) else None,
+            'ohneKart': round(z.Abstand - kart_damals[z.Index], 3) if z and z.Gewertet else None,
             'runde0': round(r.runde0[name] * 1000) if mit_runde0 else None,
             'runden': runden,
+            # Kart, aus dem der Fahrer im Rennen ausgestiegen ist (vermutlich defekt)
+            **({'abgestellt': True} if z and z.Abgestellt else {}),
         })
 
     def rang(f):
@@ -102,7 +111,6 @@ def lies_rennen(rennen: str, einsaetze, kart_effekt):
 
 def main():
     einsaetze, modell, tabelle = kart_datenbank.main(anzeigen=False)
-    kart_effekt = modell.kart['Effekt']
 
     (ZIEL / 'rennen').mkdir(parents=True, exist_ok=True)
     liste, geschrieben, namen = [], set(), {}
@@ -112,7 +120,7 @@ def main():
             print(f'  NICHT AUF DER SEITE: {rennen} (Dateiname muss mit JJJJ-MM beginnen)')
             continue
         datum, lauf, team = teile
-        mit_runde0, fahrer = lies_rennen(rennen, einsaetze, kart_effekt)
+        mit_runde0, fahrer = lies_rennen(rennen, einsaetze, modell.kart_damals)
         kennung = re.sub(r'[^a-z0-9-]+', '_', rennen.lower().replace('lauf ', 'lauf-')).strip('_')
         kopf = {'id': kennung, 'datum': datum, 'lauf': lauf, 'team': team}
         text = (f'KARTGURU.geladen[{als_json(kennung)}]={{"runde0":{als_json(mit_runde0)},'
@@ -121,7 +129,8 @@ def main():
         geschrieben.add(f'{kennung}.js')
         liste.append(kopf)
         for f in fahrer:
-            namen.setdefault(f['kart'], []).append([datum[:7], f['name']])
+            namen.setdefault(f['kart'], []).append(
+                [datum[:7], f['name']] + ([True] if f.get('abgestellt') else []))
     # Dateien von Rennen entfernen, die es nicht mehr gibt
     for alt in (ZIEL / 'rennen').glob('*.js'):
         if alt.name not in geschrieben:
@@ -132,7 +141,7 @@ def main():
              for nr, z in tabelle.iterrows()]
     (ZIEL / 'karts.js').write_text(f'KARTGURU.karts={zeilenweise(karts)};\n', encoding='utf-8')
     (ZIEL / 'rennen.js').write_text(
-        f'window.KARTGURU={{"stand":"{dt.date.today():%Y-%m-%d}","ich":{als_json(ICH)},'
+        f'window.KARTGURU={{"stand":"{dt.date.today():%Y-%m-%d}","saison":{modell.saison},"ich":{als_json(ICH)},'
         f'"geladen":{{}},"rennen":{zeilenweise(liste)}}};\n', encoding='utf-8')
 
     groesse = sum(p.stat().st_size for p in ZIEL.rglob('*.js')) / 1000
