@@ -10,12 +10,14 @@ WAS PASSIERT
   2. Der Ordner "daten" wird neu geschrieben:
        daten/rennen.js          Liste aller Rennen, das neueste zuerst
        daten/karts.js           Tempo jedes Karts und wer damit gefahren ist
+       daten/fahrer.js          Tempo der Fahrer aus FAHRER, der schnellste zuerst
        daten/rennen/<id>.js     alle Rundenzeiten eines Rennens
      Die Seite lädt zuerst die beiden Übersichten und danach nur das gewählte Rennen.
 
 ÖFFENTLICH WERDEN NUR
   Namen, wie sie auf dem Ausdruck stehen (erste Zeile der Rennen-Datei). Die Spalte "Person"
-  aus Fahrernamen.xlsx wird nur zum Rechnen benutzt und nie in den Ordner "daten" geschrieben.
+  aus Fahrernamen.xlsx wird nur zum Rechnen benutzt und nicht in den Ordner "daten" geschrieben.
+  Einzige Ausnahme sind die Personen, die unten bei FAHRER eingetragen sind.
 """
 
 import datetime as dt
@@ -33,6 +35,19 @@ from kart_gemeinsam import erstes_kart, finde_kartwechsel, lade_rennen
 
 # Diese Namen hebt die Seite in jedem Rennen von selbst hervor (du und deine Teams).
 ICH = ['Ralf', 'Last Lap Heroes']
+
+# Fahrer im Vergleich "Wer fährt vorn?": 'Name wie in der Spalte Person der
+# Fahrernamen.xlsx': 'Bild im Ordner seite/fahrer'. Das Bild ist 560 x 320 Pixel groß, hat
+# einen durchsichtigen Hintergrund, und das Auto fährt nach rechts.
+# Neue Fahrer nur eintragen, wenn sie einverstanden sind: Die Seite ist öffentlich.
+FAHRER = {
+    'Ralf': 'ralf.webp',
+    'Tobias': 'tobias.webp',
+    'Frank S.': 'frank.webp',
+    'Benny': 'benny.webp',
+    'Björn': 'bjoern.webp',
+    'Christian P.': 'christian.webp',
+}
 
 # =============================================================================
 # ENDE KONFIGURATION
@@ -109,6 +124,26 @@ def lies_rennen(rennen: str, einsaetze, kart_damals):
     return mit_runde0, fahrer
 
 
+def fahrer_vergleich(einsaetze, modell):
+    """
+    Tempo der Personen aus FAHRER, der schnellste zuerst. Null ist der Median aller Fahrer:
+    Die eine Hälfte ist schneller (minus), die andere langsamer (plus).
+    """
+    alle = modell.fahrer
+    mitte = alle['Effekt'].median()
+    anzahl = einsaetze.loc[einsaetze['Gewertet'], 'Person'].value_counts()
+    liste = []
+    for name, bild in FAHRER.items():
+        if name not in alle.index:
+            print(f'  NICHT IM FAHRERVERGLEICH: {name} (steht nicht in der Spalte "Person")')
+            continue
+        if not (BASIS_PFAD / 'seite' / 'fahrer' / bild).exists():
+            print(f'  BILD FEHLT: seite/fahrer/{bild}')
+        liste.append({'name': name, 'bild': bild, 'sekunden': round(alle.at[name, 'Effekt'] - mitte, 3),
+                      'unsicher': round(alle.at[name, 'Unsicher'], 3), 'rennen': int(anzahl[name])})
+    return sorted(liste, key=lambda f: f['sekunden'])
+
+
 def main():
     einsaetze, modell, tabelle = kart_datenbank.main(anzeigen=False)
 
@@ -140,6 +175,9 @@ def main():
               'unsicher': round(z['Unsicher'], 3), 'fahrer': namen.get(int(nr), [])}
              for nr, z in tabelle.iterrows()]
     (ZIEL / 'karts.js').write_text(f'KARTGURU.karts={zeilenweise(karts)};\n', encoding='utf-8')
+    (ZIEL / 'fahrer.js').write_text(
+        f'KARTGURU.fahrerAlle={len(modell.fahrer)};\n'
+        f'KARTGURU.fahrer={zeilenweise(fahrer_vergleich(einsaetze, modell))};\n', encoding='utf-8')
     (ZIEL / 'rennen.js').write_text(
         f'window.KARTGURU={{"stand":"{dt.date.today():%Y-%m-%d}","saison":{modell.saison},"ich":{als_json(ICH)},'
         f'"geladen":{{}},"rennen":{zeilenweise(liste)}}};\n', encoding='utf-8')

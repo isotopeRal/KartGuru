@@ -7,6 +7,7 @@ Rennauswertung für Leihkart-Rennen: Welches Kart ist schnell, und wie lief das 
 ## Was die Seite zeigt
 
 - **Karts:** Tempo jedes Karts gegenüber dem Durchschnittskart, das Können der Fahrer ist herausgerechnet. Ein Klick auf eine Startnummer zeigt Unsicherheit, Einsätze und Fahrer. Die Karts zeigen den Stand der neuesten Saison: Weil im Winter an ihnen geschraubt wird, zählen ältere Rennen weniger (`WINTER` in `skripte/kart_datenbank.py`). Steigt jemand im Rennen auf ein anderes Kart um, zählt das abgestellte nicht fürs Tempo, weil es vermutlich defekt war. Wie oft das vorkam, steht dabei.
+- **Fahrer:** Wer fährt vorn? Tempo der Stammfahrer gegenüber dem Median aller Fahrer, ohne den Einfluss des Karts. Wer dort erscheint, steht mit seinem Bild (`seite/fahrer/`) in `skripte/webdaten.py` unter `FAHRER`.
 - **Rennen:** Verlauf und Ergebnis des letzten Rennens, ältere über Liste oder Pfeile. Jedes Rennen hat eine eigene Adresse, z. B. `…/KartGuru/#2024-08-17_lauf-22`.
 - Hell und dunkel (Tagschicht und Nachtschicht), am Rechner und auf dem Handy.
 
@@ -66,6 +67,7 @@ ssh -T git@github.com
 | `index.html`, `seite/` | die Seite: Aufbau, Aussehen, Logik |
 | `daten/rennen.js` | Liste aller Rennen, das neueste zuerst. Daraus entsteht die Auswahl |
 | `daten/karts.js` | Tempo jedes Karts und wer damit gefahren ist |
+| `daten/fahrer.js` | Tempo der Fahrer aus dem Vergleich |
 | `daten/rennen/<id>.js` | alle Rundenzeiten eines Rennens (rund 9 KB), wird erst bei Auswahl geladen |
 | `Rundenzeiten/` | die geprüften Rennen als Excel, eine Datei je Rennen. Der Name beginnt mit `JJJJ-MM`, möglichst mit Tag |
 | `skripte/` | `scan_import.py` (Scan zu Excel), `kart_datenbank.py` (Karts und Fahrer trennen), `webdaten.py` (Ordner `daten` schreiben), `55Runden.py` (Grafiken eines Rennens), `kart_gemeinsam.py` (gemeinsame Funktionen) |

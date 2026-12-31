@@ -70,6 +70,36 @@
     document.querySelectorAll('.schild').forEach(function (b) { b.setAttribute('aria-pressed', String(Number(b.dataset.kart) === kartAn)); });
   }
 
+  /* ---------- Fahrer: je Fahrer eine Spur, weiter rechts = schneller ---------- */
+  function zeichneFahrer() {
+    var F = D.fahrer || [];
+    if (!F.length) return;
+    // Ausschnitt so wählen, dass alle Autos und der Median auf die Strecke passen
+    var werte = F.map(function (f) { return f.sekunden; }).concat(0);
+    var vorn = Math.min.apply(null, werte) - 0.13, hinten = Math.max.apply(null, werte) + 0.08;
+    var ort = function (s) { return ((hinten - s) / (hinten - vorn)).toFixed(4); };
+    $('fahrervergleich').hidden = false;
+    $('fahreralle').textContent = 'aller ' + D.fahrerAlle + ' Fahrer und Teams';
+    $('strecke').style.setProperty('--median', ort(0));
+    F.forEach(function (f, i) {
+      var z = neu('li'), wer = neu('div', 'wer-vorn'), spur = neu('div', 'spur'), bild = neu('img', 'auto');
+      wer.append(neu('span', 'rang', i + 1), neu('strong', '', f.name), neu('span', 'sek', abweichung(f.sekunden) + ' s'),
+        neu('span', 'dazu', '±\u00a0' + komma(f.unsicher, 2) + '\u00a0s, ' + f.rennen + ' Rennen'));
+      bild.src = 'seite/fahrer/' + f.bild;
+      bild.alt = '';                      // Name und Wert stehen schon daneben
+      bild.width = 560; bild.height = 320;
+      bild.style.setProperty('--ort', ort(f.sekunden));
+      spur.append(bild);
+      z.append(wer, spur);
+      $('strecke').append(z);
+    });
+    for (var s = Math.floor(hinten * 2); s >= Math.ceil(vorn * 2); s--) {
+      var t = neu('span', s ? '' : 'mitte', s ? abweichung(s / 2).replace(/0$/, '') : 'Median');
+      t.style.setProperty('--ort', ort(s / 2));
+      $('skala').append(t);
+    }
+  }
+
   /* ---------- Rennen laden: nur die gewählte Datei, jede höchstens einmal ---------- */
   function titel(r) { return (r.team ? 'Teamrennen, ' : '') + datum(r.datum) + (r.lauf ? ', Lauf ' + r.lauf : ''); }
   function waehle(i, merken) {
@@ -184,5 +214,6 @@
   $('saison').textContent = 'Stand: Saison ' + D.saison + ', ältere Rennen zählen für die Karts weniger.';
   zeichneKarts();
   zeigeKart(D.karts[0].nr);
+  zeichneFahrer();
   ausAdresse();
 }());

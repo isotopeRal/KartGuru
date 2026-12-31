@@ -53,6 +53,27 @@
 .kartinfo .zahl { margin-top: 14px; font: 400 16px/1.3 var(--din); color: var(--grau); }
 .kartinfo .wer { margin-top: 4px; font-size: 16px; }
 
+/* ---------- Fahrervergleich: Rennstrecke mit einer Spur je Fahrer ---------- */
+.rahmen { --auto: clamp(150px, 15vw, 200px); --wer: 190px; }
+.strecke { margin: 26px 0 0; padding: 0; list-style: none; }
+.strecke li { display: grid; grid-template-columns: var(--wer) minmax(0, 1fr); }
+.wer-vorn { display: grid; grid-template-columns: 34px minmax(0, 1fr); align-content: center; font: 400 16px/1.25 var(--din); color: var(--grau); }
+.wer-vorn .rang { grid-row: 1 / 4; font-size: 30px; line-height: 1; color: var(--tinte); }
+.wer-vorn strong { font-size: 21px; color: var(--tinte); }
+.wer-vorn .sek { font-size: 18px; font-weight: 700; color: var(--tinte); font-variant-numeric: tabular-nums; }
+.spur { position: relative; padding: 7px 0; background: #b7bec3; }
+[data-schicht="nacht"] .spur { background: #7f8a92; }
+.strecke li + li .spur { border-top: 2px dashed #ffffff; }
+.strecke li:first-child .spur { border-top: 8px solid; border-bottom: 0; }
+.strecke li:last-child .spur { border-bottom: 8px solid; }
+.strecke li:first-child .spur { border-image: repeating-linear-gradient(90deg, #c9304a 0 26px, #ffffff 26px 52px) 8; }
+.strecke li:last-child .spur::before { content: ""; position: absolute; left: 0; right: 0; bottom: -8px; height: 8px; background: repeating-linear-gradient(90deg, #c9304a 0 26px, #ffffff 26px 52px); }
+.spur::after { content: ""; position: absolute; top: -2px; bottom: 0; left: calc(var(--auto) + var(--median) * (100% - var(--auto))); width: 3px; margin-left: -1.5px; background: #1b1b1b; }
+.auto { position: relative; z-index: 1; display: block; width: var(--auto); height: auto; margin-left: calc(var(--ort) * (100% - var(--auto))); }
+.skala { position: relative; height: 26px; margin: 8px 0 0 var(--wer); font: 400 15px/1.2 var(--din); color: var(--grau); }
+.skala span { position: absolute; left: calc(var(--auto) + var(--ort) * (100% - var(--auto))); transform: translateX(-50%); white-space: nowrap; }
+.skala .mitte { font-weight: 700; color: var(--tinte); }
+
 /* ---------- Rennen auswählen ---------- */
 .rennkopf { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 18px 32px; }
 .marke { margin: 0 0 4px; font: 400 17px/1.2 var(--din); color: var(--rottext); }
@@ -83,6 +104,12 @@
 
 /* ---------- Handy ---------- */
 @media (max-width: 860px) {
+  .rahmen { --auto: 128px; --wer: 0px; }
+  .strecke li { grid-template-columns: minmax(0, 1fr); }
+  .wer-vorn { display: flex; align-items: baseline; gap: 0 10px; padding: 7px 0; font-size: 15px; }
+  .wer-vorn .rang { font-size: 19px; }
+  .wer-vorn strong { font-size: 19px; }
+  .strecke li + li .spur { border-top: 0; }
   .breit, .achse { display: none !important; }
   .saeulen { flex-direction: column; align-items: stretch; gap: 0; }
   .saeule { display: flex; flex-direction: row-reverse; justify-content: flex-end; align-items: center; gap: 12px; padding: 5px 0; border-bottom: 1px solid var(--linie); }
