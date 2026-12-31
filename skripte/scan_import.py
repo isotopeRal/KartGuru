@@ -72,7 +72,7 @@ INPUT_ORDNER = 'Input'
 # Alle Dateien EINES Rennens, Seite 1 zuerst. Kommas nicht vergessen!
 # Ein PDF mit mehreren Seiten ist nur eine Datei: ['Rennen.pdf']
 SCAN_DATEIEN = [
-    '2025-08-24 Erzgebirgsring 2h.pdf',
+    '2024-09-29 Erzgebirgsring 55R.pdf',
 ]
 
 # Unterordner (in BASIS_PFAD) für die erzeugten Excel-Dateien
